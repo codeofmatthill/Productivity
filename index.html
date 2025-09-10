@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Random & Timer</title>
+  <style>
+    /* styles unchanged for brevity */
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="card" id="todo-card">
+      <h2>To‑Do List</h2>
+      <p class="helper">Enter tasks below. They persist in local storage.</p>
+      <input id="todoInput" type="text" placeholder="Add a task and press Enter" />
+      <ul id="todoList" style="margin-top:12px; padding-left:20px;"></ul>
+    </section>
+    <section class="card" id="rng-card">
+      <h2>Random Number Generator</h2>
+      <div class="row">
+        <div class="col">
+          <label for="min">Minimum</label>
+          <input id="min" type="number" value="1" step="1" />
+        </div>
+        <div class="col">
+          <label for="max">Maximum</label>
+          <input id="max" type="number" value="100" step="1" />
+        </div>
+      </div>
+      <div class="actions">
+        <button id="generate">Generate</button>
+      </div>
+      <div class="result" id="rngResult">—</div>
+    </section>
+
+    <section class="card" id="timer-card">
+      <h2>15‑Minute Timer</h2>
+      <div class="time" id="time">15:00</div>
+      <div class="actions">
+        <button id="startPause">Start</button>
+        <button id="reset">Reset</button>
+      </div>
+    </section>
+  </div>
+
+    
+    <section class="card" id="blocks-card">
+      <h2>15‑Minute Blocks</h2>
+      <p class="helper">Running tally of completed 15‑minute sessions. Auto‑increments when the timer completes.</p>
+      <div class="result" id="blockCount">0</div>
+      <div class="actions">
+        <button id="blockPlus">+1</button>
+        <button id="blockMinus" class="secondary">−1</button>
+        <button id="blockReset" class="ghost">Reset</button>
+      </div>
+      <footer>Total time: <span class="kbd" id="blockHours">0h 0m</span></footer>
+    </section>
+  </div>
+
+  <script>
+    const $ = sel => document.querySelector(sel);
+
+    // RNG
+    (function(){
+      const genBtn = $('#generate');
+      const resultEl = $('#rngResult');
+      function generate(){
+        const min = parseInt(document.getElementById('min').value,10);
+        const max = parseInt(document.getElementById('max').value,10);
+        if (isNaN(min) || isNaN(max) || max < min) { resultEl.textContent = '—'; return; }
+        const n = Math.floor(Math.random()*(max-min+1))+min;
+        resultEl.textContent = n;
+      }
+      genBtn.addEventListener('click', ()=>{
+        generate();
+        if (typeof window.quickStart15 === 'function') window.quickStart15();
+      });
+    })();
+
+    // Blocks Counter
+    (function(){
+      const countEl=document.getElementById('blockCount');
+      const hoursEl=document.getElementById('blockHours');
+      const plusBtn=document.getElementById('blockPlus');
+      const minusBtn=document.getElementById('blockMinus');
+      const resetBtn=document.getElementById('blockReset');
+      const KEY='blocks15';
+      let count=parseInt(localStorage.getItem(KEY)||'0',10);
+      if(isNaN(count)||count<0) count=0;
+      function render(){
+        countEl.textContent=String(count);
+        const totalMin=count*15;
+        const h=Math.floor(totalMin/60);
+        const m=totalMin%60;
+        hoursEl.textContent=`${h}h ${m}m`;
+      }
+      function save(){ localStorage.setItem(KEY,String(count)); }
+      function inc(v=1){ count=Math.max(0,count+v); save(); render(); }
+      plusBtn.addEventListener('click',()=>inc(1));
+      minusBtn.addEventListener('click',()=>inc(-1));
+      resetBtn.addEventListener('click',()=>{count=0; save(); render();});
+      window.incrementBlock=()=>inc(1);
+      render();
+    })();
+
+    // 15‑minute Blocks
+    (function(){
+      const countEl = document.getElementById('blockCount');
+      const hoursEl = document.getElementById('blockHours');
+      const plusBtn = document.getElementById('blockPlus');
+      const minusBtn = document.getElementById('blockMinus');
+      const resetBtn = document.getElementById('blockReset');
+      const KEY = 'blocks15';
+
+      let count = parseInt(localStorage.getItem(KEY) || '0', 10);
+      if (Number.isNaN(count) || count < 0) count = 0;
+
+      function render(){
+        countEl.textContent = String(count);
+        const totalMin = count * 15;
+        const h = Math.floor(totalMin/60);
+        const m = totalMin % 60;
+        if (hoursEl) hoursEl.textContent = `${h}h ${m}m`;
+      }
+      function save(){ localStorage.setItem(KEY, String(count)); }
+      function inc(v=1){ count = Math.max(0, count + v); save(); render(); }
+
+      if (plusBtn) plusBtn.addEventListener('click', ()=>inc(1));
+      if (minusBtn) plusBtn.addEventListener('click', ()=>inc(-1));
+      if (resetBtn) resetBtn.addEventListener('click', ()=>{ count = 0; save(); render(); });
+
+      // Expose increment for timer completion
+      window.blocksIncrement = () => inc(1);
+
+      render();
+    })();
+
+    // Timer
+    (function(){
+      const timeEl = $('#time');
+      const startPauseBtn = $('#startPause');
+      const resetBtn = $('#reset');
+
+      let targetMs = 15*60*1000;
+      let remaining = targetMs;
+      let running = false;
+      let lastTick = null;
+      let rafId = null;
+
+      function fmt(ms){
+        const s = Math.max(0, Math.floor(ms/1000));
+        const mm = String(Math.floor(s/60)).padStart(2,'0');
+        const ss = String(s%60).padStart(2,'0');
+        return `${mm}:${ss}`;
+      }
+
+      function render(){
+        timeEl.textContent = fmt(remaining);
+        startPauseBtn.textContent = running? 'Pause':'Start';
+      }
+
+      function tick(ts){
+        if(!running) return;
+        if(lastTick==null) lastTick=ts;
+        const dt = ts-lastTick; lastTick=ts;
+        remaining -= dt;
+        if(remaining<=0){
+          remaining=0; running=false; cancelAnimationFrame(rafId);
+          if (typeof window.blocksIncrement === 'function') window.blocksIncrement();
+          render(); if(typeof window.incrementBlock==='function') window.incrementBlock();
+        } else {
+          render();
+          rafId=requestAnimationFrame(tick);
+        }
+      }
+
+      function start(){
+        if(remaining<=0) remaining=targetMs;
+        if(running) return;
+        running=true; lastTick=null; rafId=requestAnimationFrame(tick);
+        render();
+      }
+      function pause(){ running=false; cancelAnimationFrame(rafId); render(); }
+      function toggle(){ running? pause(): start(); }
+      function reset(){ pause(); remaining=targetMs; render(); }
+
+      startPauseBtn.addEventListener('click', toggle);
+      resetBtn.addEventListener('click', reset);
+
+      // expose quickStart15 for RNG
+      window.quickStart15 = ()=>{ remaining=targetMs; start(); };
+
+      render();
+    })();
+  // Fallback: define timerStart via Start/Pause button if not provided
+  if (typeof window.timerStart !== 'function') {
+    window.timerStart = () => {
+      const btn = document.getElementById('startPause');
+      if (!btn) return;
+      const label = (btn.textContent || '').trim().toLowerCase();
+      if (label === 'start') btn.click();
+    };
+  }
+  // Ensure the 'g' shortcut also starts the timer after generating
+  document.addEventListener('keydown', (e)=>{
+    if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (e.key.toLowerCase() === 'g') {
+      if (typeof window.timerStart === 'function') window.timerStart();
+    }
+  });
+// To‑Do List Logic
+  (function(){
+    const input=document.getElementById('todoInput');
+    const list=document.getElementById('todoList');
+    const KEY='todoList';
+
+    let todos=JSON.parse(localStorage.getItem(KEY)||'[]');
+
+    function render(){
+      list.innerHTML='';
+      todos.forEach((t,i)=>{
+        const li=document.createElement('li');
+        li.textContent=t;
+        li.style.cursor='pointer';
+        li.addEventListener('click',()=>{ todos.splice(i,1); save(); render(); });
+        list.appendChild(li);
+      });
+    }
+    function save(){ localStorage.setItem(KEY,JSON.stringify(todos)); }
+
+    input.addEventListener('keydown',e=>{
+      if(e.key==='Enter'){
+        const val=input.value.trim();
+        if(val){ todos.push(val); save(); render(); input.value=''; }
+      }
+    });
+
+    render();
+  })();
+</script>
+</body>
+</html>
