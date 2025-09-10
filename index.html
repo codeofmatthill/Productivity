@@ -10,12 +10,15 @@
 </head>
 <body>
   <div class="app">
+    <!-- To-Do List -->
     <section class="card" id="todo-card">
-      <h2>To‑Do List</h2>
+      <h2>To-Do List</h2>
       <p class="helper">Enter tasks below. They persist in local storage.</p>
       <input id="todoInput" type="text" placeholder="Add a task and press Enter" />
       <ul id="todoList" style="margin-top:12px; padding-left:20px;"></ul>
     </section>
+
+    <!-- Random Number Generator -->
     <section class="card" id="rng-card">
       <h2>Random Number Generator</h2>
       <div class="row">
@@ -34,8 +37,9 @@
       <div class="result" id="rngResult">—</div>
     </section>
 
+    <!-- Timer -->
     <section class="card" id="timer-card">
-      <h2>15‑Minute Timer</h2>
+      <h2>15-Minute Timer</h2>
       <div class="time" id="time">15:00</div>
       <div class="actions">
         <button id="startPause">Start</button>
@@ -44,19 +48,18 @@
     </section>
   </div>
 
-    
-    <section class="card" id="blocks-card">
-      <h2>15‑Minute Blocks</h2>
-      <p class="helper">Running tally of completed 15‑minute sessions. Auto‑increments when the timer completes.</p>
-      <div class="result" id="blockCount">0</div>
-      <div class="actions">
-        <button id="blockPlus">+1</button>
-        <button id="blockMinus" class="secondary">−1</button>
-        <button id="blockReset" class="ghost">Reset</button>
-      </div>
-      <footer>Total time: <span class="kbd" id="blockHours">0h 0m</span></footer>
-    </section>
-  </div>
+  <!-- Block Counter -->
+  <section class="card" id="blocks-card">
+    <h2>15-Minute Blocks</h2>
+    <p class="helper">Running tally of completed 15-minute sessions. Auto-increments when the timer completes.</p>
+    <div class="result" id="blockCount">0</div>
+    <div class="actions">
+      <button id="blockPlus">+1</button>
+      <button id="blockMinus" class="secondary">−1</button>
+      <button id="blockReset" class="ghost">Reset</button>
+    </div>
+    <footer>Total time: <span class="kbd" id="blockHours">0h 0m</span></footer>
+  </section>
 
   <script>
     const $ = sel => document.querySelector(sel);
@@ -78,7 +81,7 @@
       });
     })();
 
-    // Blocks Counter
+    // Block Counter
     (function(){
       const countEl=document.getElementById('blockCount');
       const hoursEl=document.getElementById('blockHours');
@@ -104,7 +107,7 @@
       render();
     })();
 
-    // 15‑minute Blocks
+    // 15-minute Blocks (duplicate logic, ensures persistence + auto-inc)
     (function(){
       const countEl = document.getElementById('blockCount');
       const hoursEl = document.getElementById('blockHours');
@@ -130,9 +133,7 @@
       if (minusBtn) plusBtn.addEventListener('click', ()=>inc(-1));
       if (resetBtn) resetBtn.addEventListener('click', ()=>{ count = 0; save(); render(); });
 
-      // Expose increment for timer completion
       window.blocksIncrement = () => inc(1);
-
       render();
     })();
 
@@ -168,7 +169,7 @@
         if(remaining<=0){
           remaining=0; running=false; cancelAnimationFrame(rafId);
           if (typeof window.blocksIncrement === 'function') window.blocksIncrement();
-          render(); if(typeof window.incrementBlock==='function') window.incrementBlock();
+          render(); if(typeof window.incrementBlock==='function') window.incrementBlock(); beep();
         } else {
           render();
           rafId=requestAnimationFrame(tick);
@@ -188,56 +189,72 @@
       startPauseBtn.addEventListener('click', toggle);
       resetBtn.addEventListener('click', reset);
 
-      // expose quickStart15 for RNG
       window.quickStart15 = ()=>{ remaining=targetMs; start(); };
 
-      render();
+      function beep(){
+        try{
+          const ctx=new (window.AudioContext||window.webkitAudioContext)();
+          const osc=ctx.createOscillator();
+          const gain=ctx.createGain();
+          osc.type='sine';
+          osc.frequency.value=880;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          gain.gain.setValueAtTime(0.3, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+1);
+          osc.stop(ctx.currentTime+1);
+        }catch(e){console.warn('Beep failed',e);}
+      }
     })();
-  // Fallback: define timerStart via Start/Pause button if not provided
-  if (typeof window.timerStart !== 'function') {
-    window.timerStart = () => {
-      const btn = document.getElementById('startPause');
-      if (!btn) return;
-      const label = (btn.textContent || '').trim().toLowerCase();
-      if (label === 'start') btn.click();
-    };
-  }
-  // Ensure the 'g' shortcut also starts the timer after generating
-  document.addEventListener('keydown', (e)=>{
-    if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
-    if (e.key.toLowerCase() === 'g') {
-      if (typeof window.timerStart === 'function') window.timerStart();
+
+    // Fallback for RNG-triggered start
+    if (typeof window.timerStart !== 'function') {
+      window.timerStart = () => {
+        const btn = document.getElementById('startPause');
+        if (!btn) return;
+        const label = (btn.textContent || '').trim().toLowerCase();
+        if (label === 'start') btn.click();
+      };
     }
-  });
-// To‑Do List Logic
-  (function(){
-    const input=document.getElementById('todoInput');
-    const list=document.getElementById('todoList');
-    const KEY='todoList';
-
-    let todos=JSON.parse(localStorage.getItem(KEY)||'[]');
-
-    function render(){
-      list.innerHTML='';
-      todos.forEach((t,i)=>{
-        const li=document.createElement('li');
-        li.textContent=t;
-        li.style.cursor='pointer';
-        li.addEventListener('click',()=>{ todos.splice(i,1); save(); render(); });
-        list.appendChild(li);
-      });
-    }
-    function save(){ localStorage.setItem(KEY,JSON.stringify(todos)); }
-
-    input.addEventListener('keydown',e=>{
-      if(e.key==='Enter'){
-        const val=input.value.trim();
-        if(val){ todos.push(val); save(); render(); input.value=''; }
+    document.addEventListener('keydown', (e)=>{
+      if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if (e.key.toLowerCase() === 'g') {
+        if (typeof window.timerStart === 'function') window.timerStart();
       }
     });
 
-    render();
-  })();
-</script>
+    // To-Do List Logic
+    (function(){
+      const input=document.getElementById('todoInput');
+      const list=document.getElementById('todoList');
+      const KEY='todoList';
+
+      let todos=JSON.parse(localStorage.getItem(KEY)||'[]');
+
+      function render(){
+        list.innerHTML='';
+        todos.forEach((t,i)=>{
+          const li=document.createElement('li');
+          li.textContent=t;
+          li.style.cursor='pointer';
+          li.addEventListener('click',()=>{ todos.splice(i,1); save(); render(); });
+          list.appendChild(li);
+        });
+      }
+      function save(){ localStorage.setItem(KEY,JSON.stringify(todos)); }
+
+      input.addEventListener('keydown',e=>{
+        if(e.key==='Enter'){
+          const val=input.value.trim();
+          if(val){ todos.push(val); save(); render(); input.value=''; }
+        }
+      });
+
+      render();
+    })();
+  </script>
 </body>
 </html>
+
+
